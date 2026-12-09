@@ -25,37 +25,38 @@ Suis tes sessions Claude Code depuis le haut de l'écran, et réponds-leur sans 
 - **Replier** la pilule quand tu es occupé, et mode **Ne pas déranger**.
 - **Mises à jour** depuis le menu de l'app.
 
-## Prérequis
-
-- macOS 14 (Sonoma) ou plus récent, Mac Apple Silicon ou Intel
-- [Claude Code](https://claude.com/claude-code) utilisé dans VSCode
-- `jq`, déjà inclus dans macOS 15 et plus. Sur macOS 14 : `brew install jq`
-
 ## Installation
 
-Dans un terminal :
+Ouvre l'app **Terminal** : ⌘ Espace, tape « Terminal », puis ⏎. Colle cette ligne, puis appuie sur ⏎ :
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/lebruntom/claude-notifier/main/install.sh | bash
 ```
 
-Le script :
-1. télécharge la dernière version publiée dans les [Releases](https://github.com/lebruntom/claude-notifier/releases) ;
-2. installe l'app dans `~/Applications/Claude Notifier.app` ;
-3. installe le hook dans `~/.claude/notifier/hook.sh` et le déclare dans `~/.claude/settings.json`, après en avoir fait une copie de sauvegarde (`settings.json.bak-claude-notifier`) ;
-4. lance l'app.
+C'est tout : la commande installe l'app, la configure pour Claude Code, la lance et l'ajoute au démarrage du Mac.
 
-Ensuite :
+Quand c'est fini, il ne reste que deux clics :
 
-1. **Autorise l'Accessibilité** quand macOS le demande : Réglages Système → Confidentialité et sécurité → Accessibilité → Claude Notifier. Elle sert à savoir sur quelle fenêtre VSCode tu te trouves, pour retirer l'alerte au bon moment.
-2. **Redémarre tes sessions Claude Code** pour qu'elles prennent en compte les hooks.
-3. *(Optionnel)* Lancement au démarrage : Réglages Système → Général → Ouverture → ajoute **Claude Notifier**.
+1. **Une fenêtre Réglages système s'ouvre toute seule** : active **Claude Notifier** dans la liste. macOS interdit de le faire à ta place. Cette autorisation sert à savoir sur quelle fenêtre VSCode tu te trouves.
+2. **Ferme et rouvre tes conversations Claude Code** dans VSCode.
+
+L'étoile ✳︎ apparaît dans la barre de menus, et la pilule s'affiche en haut de l'écran dès que Claude travaille.
+
+<details>
+<summary>Ce que fait la commande, en détail</summary>
+
+- télécharge la dernière version depuis les [Releases](https://github.com/lebruntom/claude-notifier/releases) ;
+- installe `~/Applications/Claude Notifier.app`, en remplaçant une éventuelle version précédente ;
+- copie le hook dans `~/.claude/notifier/hook.sh` et le déclare dans `~/.claude/settings.json`, après une sauvegarde en `settings.json.bak-claude-notifier`. Tes autres réglages ne sont pas modifiés ;
+- installe `jq` avec Homebrew s'il manque (il est déjà inclus dans macOS 15 et plus) ;
+- lance l'app, qui s'ajoute au démarrage du Mac (désactivable dans son menu).
+</details>
+
+**Prérequis :** macOS 14 ou plus récent, et Claude Code utilisé dans VSCode.
 
 ## Mise à jour
 
-L'app vérifie les nouvelles versions au lancement, puis toutes les 6 h. Quand une version est disponible, une flèche **⬆︎** apparaît dans la barre de menus. Choisis alors **Installer la version X** dans le menu : l'ancienne version est remplacée et l'app redémarre toute seule.
-
-Tu peux aussi relancer la commande d'installation : elle remplace toujours la version installée par la dernière.
+Rien à faire de ton côté. Quand une nouvelle version sort, une flèche **⬆︎** apparaît à côté de l'étoile dans la barre de menus. Clique l'étoile, puis **Installer la version X** : l'ancienne version est remplacée et l'app redémarre toute seule.
 
 ## Utilisation
 

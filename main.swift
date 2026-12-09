@@ -3,6 +3,7 @@ import SwiftUI
 import Combine
 import Carbon.HIToolbox
 import ApplicationServices
+import ServiceManagement
 
 // MARK: - Claude palette
 let claudeOrange = Color(red: 0.85, green: 0.47, blue: 0.34)   // #D97757
@@ -658,6 +659,9 @@ final class App: NSObject, NSApplicationDelegate {
     registerHotkey()
     Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }; tick()
     checkUpdates()
+    // Launch at login by default (once); can be turned off from the menu.
+    if !UserDefaults.standard.bool(forKey: "loginItemSet") {
+      try? SMAppService.mainApp.register(); UserDefaults.standard.set(true, forKey: "loginItemSet") }
     Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.checkUpdates() }
   }
 
@@ -714,6 +718,10 @@ final class App: NSObject, NSApplicationDelegate {
     try? p.run()
   }
   @objc func manualCheck() { checkUpdates() }
+  @objc func toggleLogin() {
+    if SMAppService.mainApp.status == .enabled { try? SMAppService.mainApp.unregister() } else { try? SMAppService.mainApp.register() }
+    tick()
+  }
 
   func openDetail(_ x: Session?) {
     guard let x else {
@@ -892,6 +900,8 @@ final class App: NSObject, NSApplicationDelegate {
     let r = NSMenuItem(title: "Répondre depuis la pilule  ⌥⌘J", action: #selector(focusFromMenu), keyEquivalent: ""); r.target = self; m.addItem(r)
     let d = NSMenuItem(title: "Ne pas déranger", action: #selector(toggleDnd), keyEquivalent: ""); d.target = self
     d.state = store.dnd ? .on : .off; m.addItem(d)
+    let li = NSMenuItem(title: "Lancer au démarrage", action: #selector(toggleLogin), keyEquivalent: ""); li.target = self
+    li.state = SMAppService.mainApp.status == .enabled ? .on : .off; m.addItem(li)
     let qm = NSMenuItem(title: "Modifier les réponses rapides…", action: #selector(editQuick), keyEquivalent: ""); qm.target = self; m.addItem(qm)
     let c = NSMenuItem(title: "Effacer les sessions terminées", action: #selector(clear), keyEquivalent: ""); c.target = self; m.addItem(c)
     m.addItem(.separator())

@@ -6,7 +6,10 @@ REPO="lebruntom/claude-notifier"
 APP_DIR="$HOME/Applications"; APP="$APP_DIR/Claude Notifier.app"
 N="$HOME/.claude/notifier"; HOOK="$N/hook.sh"; SETTINGS="$HOME/.claude/settings.json"
 
-command -v jq >/dev/null || { echo "✗ jq est requis (inclus dans macOS 15+, sinon : brew install jq)"; exit 1; }
+if ! command -v jq >/dev/null; then
+  if command -v brew >/dev/null; then echo "→ Installation de jq (requis)…"; brew install jq >/dev/null
+  else echo "✗ jq est requis. Mets macOS à jour (15+) ou installe Homebrew (https://brew.sh) puis relance."; exit 1; fi
+fi
 
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 echo "→ Recherche de la dernière version…"
@@ -35,8 +38,16 @@ jq --arg h "$HOOK" '
       .hooks[$e] = ((.hooks[$e] // []) + [{"matcher":"*","hooks":[{"type":"command","command":$h,"timeout":$t}]}]))
 ' "$SETTINGS.bak-claude-notifier" > "$SETTINGS"
 
+FIRST_INSTALL=1; [ -f "$N/.installed" ] && FIRST_INSTALL=0; touch "$N/.installed"
 open "$APP"
 V=$(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/null || echo "?")
-echo "✓ Claude Notifier $V installé."
-echo "  • Autorise l'Accessibilité quand macOS le demande."
-echo "  • Redémarre tes sessions Claude Code pour activer les hooks."
+echo ""
+echo "✓ Claude Notifier $V est installé et lancé (icône ✳︎ dans la barre de menus)."
+if [ "$FIRST_INSTALL" = 1 ]; then
+  sleep 2
+  open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" 2>/dev/null || true
+  echo ""
+  echo "Deux dernières choses :"
+  echo "  1. Dans la fenêtre Réglages qui vient de s'ouvrir, active « Claude Notifier »."
+  echo "  2. Ferme et rouvre tes conversations Claude Code dans VSCode."
+fi
