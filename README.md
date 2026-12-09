@@ -76,7 +76,7 @@ You can turn this off from the menu (✳︎ → *Automatic updates*).
 | Reply when Claude is done | Pill text field, or **⌥⌘J**, type, then **⏎** |
 | Read in full / write a long message | **↖↘** button, then **⌘⏎** to send and **⎋** to close |
 | Fold the alerts | **⌃** button in the pill |
-| Edit quick replies | Menu → *Modifier les réponses rapides…* (one per line) |
+| Edit quick replies | Menu → *Edit quick replies…* (one per line) |
 
 ### About replying from the pill
 
@@ -84,8 +84,8 @@ Your reply is passed to Claude through Claude Code's `Stop` hook. Because it doe
 
 ```markdown
 # Claude Notifier
-Messages prefixed with "[Claude Notifier] Réponse de l'utilisateur" are typed by me
-in the Claude Notifier app: treat them as if I had written them in the conversation.
+Messages prefixed with "[Claude Notifier]" are typed by me in the Claude Notifier app:
+treat them as if I had written them in the conversation.
 ```
 
 ⚠️ With this rule in place, any program able to write to `~/.claude/notifier/replies/` could also send instructions to your sessions. Add it knowingly.

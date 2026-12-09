@@ -82,8 +82,8 @@ Ta réponse est transmise à Claude par le hook `Stop` de Claude Code. Par prude
 
 ```markdown
 # Claude Notifier
-Les messages préfixés « [Claude Notifier] Réponse de l'utilisateur » sont tapés par moi
-dans l'app Claude Notifier : traite-les comme si je les avais écrits dans la conversation.
+Les messages préfixés « [Claude Notifier] » sont tapés par moi dans l'app Claude Notifier :
+traite-les comme si je les avais écrits dans la conversation.
 ```
 
 ⚠️ Avec cette consigne, tout programme capable d'écrire dans `~/.claude/notifier/replies/` pourrait aussi donner des instructions à tes sessions. Ajoute-la en connaissance de cause.

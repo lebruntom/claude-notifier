@@ -4,6 +4,7 @@
 N="$HOME/.claude/notifier"; DIR="$N/sessions"; DEC="$N/decisions"; REP="$N/replies"; QUE="$N/queued"
 mkdir -p "$DIR" "$DEC" "$REP" "$QUE"
 REPLY_WAIT=180
+LG=$(cat "$N/lang" 2>/dev/null || echo en)   # written by the app: en | fr
 IN=$(cat)
 EVT=$(jq -r '.hook_event_name // empty' <<<"$IN")
 SID=$(jq -r '.session_id // empty' <<<"$IN"); [ -z "$SID" ] && exit 0
@@ -27,24 +28,25 @@ RPID=""; [ "$EVT" = Stop ] && RPID=$(uuidgen)
 # End-of-task change summary
 CH=""
 if [ "$EVT" = Stop ] && [ -n "$CWD" ] && git -C "$CWD" rev-parse --git-dir >/dev/null 2>&1; then
-  CH=$(git -C "$CWD" diff --shortstat HEAD 2>/dev/null | sed -e 's/^ *//' -e 's/ files\{0,1\} changed/ fichier(s)/' -e 's/ insertions\{0,1\}(+)//' -e 's/ deletions\{0,1\}(-)//' -e 's/, \([0-9]*\)$/, \1/')
+  CH=$(git -C "$CWD" diff --shortstat HEAD 2>/dev/null | sed -e 's/^ *//' -e "s/ files\{0,1\} changed/ $([ "$LG" = fr ] \&\& echo 'fichier(s)' || echo 'file(s)')/" -e 's/ insertions\{0,1\}(+)//' -e 's/ deletions\{0,1\}(-)//' -e 's/, \([0-9]*\)$/, \1/')
   U=$(git -C "$CWD" ls-files --others --exclude-standard 2>/dev/null | wc -l | tr -d ' ')
-  [ "$U" != 0 ] && CH="${CH}${CH:+ · }${U} nouveau(x)"
+  [ "$U" != 0 ] && CH="${CH}${CH:+ · }${U} $([ "$LG" = fr ] && echo 'nouveau(x)' || echo new)"
 fi
 
-jq -c --argjson old "$OLD" --arg th "$TH" --arg rid "$RID" --arg ch "$CH" --arg rpid "$RPID" --argjson wait $REPLY_WAIT --arg tp "$T" '
+jq -c --argjson old "$OLD" --arg th "$TH" --arg rid "$RID" --arg ch "$CH" --arg rpid "$RPID" --argjson wait $REPLY_WAIT --arg tp "$T" --arg lg "$LG" '
 def base: (. // "") | split("/") | last;
+def t($en; $fr): if $lg == "fr" then $fr else $en end;
 def act: .tool_name as $t | (.tool_input // {}) as $i |
-  if   $t=="Edit" or $t=="MultiEdit" then "Modifie \($i.file_path|base)"
-  elif $t=="Write"     then "Écrit \($i.file_path|base)"
-  elif $t=="Read"      then "Lit \($i.file_path|base)"
+  if   $t=="Edit" or $t=="MultiEdit" then t("Editing \($i.file_path|base)"; "Modifie \($i.file_path|base)")
+  elif $t=="Write"     then t("Writing \($i.file_path|base)"; "Écrit \($i.file_path|base)")
+  elif $t=="Read"      then t("Reading \($i.file_path|base)"; "Lit \($i.file_path|base)")
   elif $t=="Bash"      then ($i.description // $i.command // "Terminal")
-  elif $t=="Grep"      then "Cherche « \($i.pattern) »"
-  elif $t=="Glob"      then "Cherche \($i.pattern)"
+  elif $t=="Grep"      then t("Searching “\($i.pattern)”"; "Cherche « \($i.pattern) »")
+  elif $t=="Glob"      then t("Finding \($i.pattern)"; "Cherche \($i.pattern)")
   elif $t=="Task" or $t=="Agent" then "Agent · \($i.description // "")"
-  elif $t=="WebFetch"  then "Lit \($i.url)"
-  elif $t=="WebSearch" then "Recherche « \($i.query) »"
-  elif $t=="TodoWrite" then "Planifie les étapes"
+  elif $t=="WebFetch"  then t("Reading \($i.url)"; "Lit \($i.url)")
+  elif $t=="WebSearch" then t("Searching the web for “\($i.query)”"; "Recherche « \($i.query) »")
+  elif $t=="TodoWrite" then t("Planning steps"; "Planifie les étapes")
   elif ($t|startswith("mcp__")) then ($t|split("__")|"\(.[2]) · \(.[1])")
   else $t end;
 def detail: (.tool_input // {}) as $i |
@@ -63,7 +65,7 @@ if $s==null then empty else
   | if $s != "done" then del(.replyId, .replyUntil) else . end
   | if $e=="UserPromptSubmit" then
       .task=(if (.task // "") != "" then .task else (($in.prompt // "")|gsub("\\s+";" ")|.[0:600]) end) | .started=$now | .tools=0
-      | .activity="Réfléchit…" | .thought="" | .message="" | .changes=""
+      | .activity=t("Thinking…"; "Réfléchit…") | .thought="" | .message="" | .changes=""
       | (if (.todoTotal // 0) > 0 and (.todoDone // 0) >= .todoTotal then del(.todoTotal, .todoDone, .todoCurrent, .todos) else . end)
     elif $e=="PreToolUse" then .activity=($in|act) | .tools=((.tools // 0)+1) | .message=""
       | if $in.tool_name=="TodoWrite" and ($in.tool_input.todos|type)=="array" then
@@ -74,9 +76,9 @@ if $s==null then empty else
           | .activity=(if .todoCurrent != "" then .todoCurrent else .activity end)
         else . end
     elif $e=="PostToolUse" then .message=""
-    elif $e=="Stop" then .activity="Terminé" | .message="" | .changes=$ch | .replyId=$rpid | .replyUntil=($now+$wait)
-    elif $e=="PermissionRequest" then .message="Autorisation : \($in|act)" | .requestId=$rid | .detail=($in|detail)
-    else (if .requestId then . else .message=($in.message // "Attend ta réponse") end) end
+    elif $e=="Stop" then .activity=t("Done"; "Terminé") | .message="" | .changes=$ch | .replyId=$rpid | .replyUntil=($now+$wait)
+    elif $e=="PermissionRequest" then .message=t("Permission: \($in|act)"; "Autorisation : \($in|act)") | .requestId=$rid | .detail=($in|detail)
+    else (if .requestId then . else .message=($in.message // t("Waiting for you"; "Attend ta réponse")) end) end
   | if $th != "" then .thought=$th else . end
   | if $tp != "" then .transcript=$tp else . end
 end end' <<<"$IN" > "$F.tmp" && [ -s "$F.tmp" ] && mv "$F.tmp" "$F"
@@ -84,9 +86,11 @@ rm -f "$F.tmp"
 
 # Reply from the island at end of task: block the stop and feed the text as next instruction
 reply() {
-  jq --arg t "$1" '.state="working" | .activity="Réfléchit…" | .started=now | .since=now
+  jq --arg t "$1" --arg lg "$LG" '.state="working" | .activity=(if $lg == "fr" then "Réfléchit…" else "Thinking…" end) | .started=now | .since=now
      | .ts=now | .tools=0 | .thought="" | .changes="" | del(.replyId, .replyUntil)' "$F" > "$F.tmp" && mv "$F.tmp" "$F"
-  jq -nc --arg r "$1" '{decision:"block", reason:("[Claude Notifier] Réponse de l'\''utilisateur, tapée par lui dans la pilule Claude Notifier sur son Mac : " + $r)}'
+  jq -nc --arg r "$1" --arg lg "$LG" '{decision:"block", reason:((if $lg == "fr"
+     then "[Claude Notifier] Réponse de l'\''utilisateur, tapée par lui dans la pilule Claude Notifier sur son Mac : "
+     else "[Claude Notifier] User reply, typed by the user in the Claude Notifier pill on their Mac: " end) + $r)}'
   exit 0
 }
 if [ -n "$RPID" ]; then

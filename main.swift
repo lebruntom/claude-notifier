@@ -15,6 +15,13 @@ let muted        = Color(red: 0.62, green: 0.60, blue: 0.56)
 let nsOrange     = NSColor(red: 0.85, green: 0.47, blue: 0.34, alpha: 1)
 let editorBundles: Set<String> = ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders", "com.todesktop.230313mzl4w4u92"]
 let base = NSHomeDirectory() + "/.claude/notifier"
+
+// MARK: - Language (English by default, French when the Mac is set to French)
+let isFR: Bool = {
+  if let o = ProcessInfo.processInfo.environment["CN_LANG"] { return o == "fr" }
+  return (Locale.preferredLanguages.first ?? "en").hasPrefix("fr")
+}()
+func L(_ en: String, _ fr: String) -> String { isFR ? fr : en }
 let repo = "lebruntom/claude-notifier"
 let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
 
@@ -170,7 +177,7 @@ struct ReplyBox: View {
           Text(String(format: "%d:%02d", r / 60, r % 60)).font(.system(size: 10, design: .monospaced)).foregroundColor(muted)
         }
       }
-      ComposeField(s: s, id: x.id, placeholder: "Répondre à Claude…", color: claudeOrange) { s.onReply(x, $0) }
+      ComposeField(s: s, id: x.id, placeholder: L("Reply to Claude…", "Répondre à Claude…"), color: claudeOrange) { s.onReply(x, $0) }
     }.padding(.leading, 21)
   }
 }
@@ -182,12 +189,12 @@ struct QueueBox: View {
       if let q = s.queued[x.id] {
         HStack(spacing: 6) {
           Image(systemName: "text.badge.plus").foregroundColor(claudeOrange)
-          Text("Ensuite : \(q)").font(.system(size: 11)).foregroundColor(cream.opacity(0.8)).lineLimit(2)
+          Text(L("Next: \(q)", "Ensuite : \(q)")).font(.system(size: 11)).foregroundColor(cream.opacity(0.8)).lineLimit(2)
           Spacer(minLength: 0)
           Button { s.onQueue(x, nil) } label: { Image(systemName: "xmark.circle.fill").foregroundColor(muted) }.buttonStyle(.plain)
         }
       } else if s.hovering {
-        ComposeField(s: s, id: "q-" + x.id, placeholder: "Consigne suivante (envoyée à la fin)…", color: claudeOrange) { s.onQueue(x, $0) }
+        ComposeField(s: s, id: "q-" + x.id, placeholder: L("Next instruction (sent when done)…", "Consigne suivante (envoyée à la fin)…"), color: claudeOrange) { s.onQueue(x, $0) }
       }
     }.padding(.leading, 21)
   }
@@ -199,18 +206,18 @@ struct RowView: View {
   var color: Color { x.state == "waiting" ? amber : x.state == "done" ? sage : claudeOrange }
   var status: String {
     switch x.state {
-    case "waiting": return x.message ?? "Attend ta réponse"
-    case "done": return "Terminé" + ((x.changes ?? "").isEmpty ? "" : " · \(x.changes!)")
-    default: return x.activity ?? "Réfléchit…" }
+    case "waiting": return x.message ?? L("Waiting for you", "Attend ta réponse")
+    case "done": return L("Done", "Terminé") + ((x.changes ?? "").isEmpty ? "" : " · \(x.changes!)")
+    default: return x.activity ?? L("Thinking…", "Réfléchit…") }
   }
   var compact: Bool { x.isWorking && !s.expanded }
   var timeText: String {
-    x.isWorking ? ago(x.started ?? x.ts) + (x.tools.map { " · \($0) outil\($0 > 1 ? "s" : "")" } ?? "")
-                : (x.state == "waiting" ? "depuis " : "il y a ") + ago(x.since ?? x.ts)
+    x.isWorking ? ago(x.started ?? x.ts) + (x.tools.map { " · \($0) \(L("tool", "outil"))\($0 > 1 ? "s" : "")" } ?? "")
+                : (x.state == "waiting" ? L("for ", "depuis ") + ago(x.since ?? x.ts) : (isFR ? "il y a " + ago(x.since ?? x.ts) : ago(x.since ?? x.ts) + " ago"))
   }
   var subline: String? {
     switch x.state {
-    case "waiting": return x.isPermission ? nil : (x.message ?? "Attend ta réponse")
+    case "waiting": return x.isPermission ? nil : (x.message ?? L("Waiting for you", "Attend ta réponse"))
     case "done": return (x.changes ?? "").isEmpty ? nil : x.changes
     default: return nil }
   }
@@ -224,10 +231,10 @@ struct RowView: View {
         }.frame(width: 16)
         Text(x.project).font(.system(size: 12.5, weight: .semibold, design: .rounded)).foregroundColor(cream)
         if x.isWorking {
-          Text(x.activity ?? "Réfléchit…").font(.system(size: 12)).foregroundColor(cream.opacity(0.7))
+          Text(x.activity ?? L("Thinking…", "Réfléchit…")).font(.system(size: 12)).foregroundColor(cream.opacity(0.7))
             .lineLimit(1).truncationMode(.tail)
         } else {
-          Text(x.state == "waiting" ? (x.isPermission ? "Autorisation" : "En attente") : "Terminé")
+          Text(x.state == "waiting" ? (x.isPermission ? L("Permission", "Autorisation") : L("Waiting", "En attente")) : L("Done", "Terminé"))
             .font(.system(size: 10, weight: .semibold)).foregroundColor(color)
             .padding(.horizontal, 7).padding(.vertical, 2).background(Capsule().fill(color.opacity(0.18)))
         }
@@ -236,7 +243,7 @@ struct RowView: View {
           Button { s.onDetail(x) } label: {
             Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 10, weight: .semibold))
               .foregroundColor(muted).frame(width: 20, height: 20).background(Circle().fill(Color.white.opacity(0.07)))
-          }.buttonStyle(.plain).help("Agrandir pour lire et répondre")
+          }.buttonStyle(.plain).help(L("Expand to read and reply", "Agrandir pour lire et répondre"))
         }
         TimelineView(.periodic(from: .now, by: 1)) { _ in
           Text(timeText).font(.system(size: 10, design: .monospaced)).foregroundColor(muted)
@@ -258,9 +265,9 @@ struct RowView: View {
             .lineLimit(4).padding(8).frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.07)))
           HStack(spacing: 6) {
-            PillButton(title: "Autoriser", key: s.hovering ? "⏎" : nil, color: sage, filled: true) { s.onDecide(x, "allow") }
-            PillButton(title: "Refuser", key: s.hovering ? "⎋" : nil, color: rust, filled: false) { s.onDecide(x, "deny") }
-            PillButton(title: "Ouvrir VSCode", key: nil, color: cream, filled: false) { s.onDecide(x, "ask"); s.onOpen(x) }
+            PillButton(title: L("Allow", "Autoriser"), key: s.hovering ? "⏎" : nil, color: sage, filled: true) { s.onDecide(x, "allow") }
+            PillButton(title: L("Deny", "Refuser"), key: s.hovering ? "⎋" : nil, color: rust, filled: false) { s.onDecide(x, "deny") }
+            PillButton(title: L("Open VS Code", "Ouvrir VSCode"), key: nil, color: cream, filled: false) { s.onDecide(x, "ask"); s.onOpen(x) }
           }
         } else if let th = x.thought, !th.isEmpty {
           if x.state == "done" && s.hovering {
@@ -325,25 +332,25 @@ struct DetailView: View {
         if x.isWorking { SparkView(active: true, size: 16) }
         else { Image(systemName: x.state == "waiting" ? "hand.raised.fill" : "checkmark.circle.fill").foregroundColor(color) }
         Text(x.project).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundColor(cream)
-        Text(x.isWorking ? (x.activity ?? "Réfléchit…") : x.state == "waiting" ? "En attente" : "Terminé")
+        Text(x.isWorking ? (x.activity ?? L("Thinking…", "Réfléchit…")) : x.state == "waiting" ? L("Waiting", "En attente") : L("Done", "Terminé"))
           .font(.system(size: 11, weight: .semibold)).foregroundColor(color)
           .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(color.opacity(0.18))).lineLimit(1)
         Spacer()
-        PillButton(title: "Ouvrir VSCode", key: nil, color: cream, filled: false) { s.onOpen(x) }
+        PillButton(title: L("Open VS Code", "Ouvrir VSCode"), key: nil, color: cream, filled: false) { s.onOpen(x) }
         Button { s.onDetail(nil) } label: {
           Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundColor(muted)
             .frame(width: 24, height: 24).background(Circle().fill(Color.white.opacity(0.08)))
-        }.buttonStyle(.plain).help("Fermer (⎋)")
+        }.buttonStyle(.plain).help(L("Close (⎋)", "Fermer (⎋)"))
       }
       if let task = x.task, !task.isEmpty {
         VStack(alignment: .leading, spacing: 4) {
-          SectionTitle(t: "Demande")
+          SectionTitle(t: L("Request", "Demande"))
           Text(task).font(.system(size: 12)).foregroundColor(cream.opacity(0.8)).textSelection(.enabled)
         }
       }
       if let todos = x.todos, !todos.isEmpty {
         VStack(alignment: .leading, spacing: 5) {
-          HStack { SectionTitle(t: "Étapes"); Spacer(); ProgressLine(done: x.todoDone ?? 0, total: todos.count).frame(width: 160) }
+          HStack { SectionTitle(t: L("Steps", "Étapes")); Spacer(); ProgressLine(done: x.todoDone ?? 0, total: todos.count).frame(width: 160) }
           ForEach(todos, id: \.self) { t in
             HStack(spacing: 7) {
               Image(systemName: t.s == "completed" ? "checkmark.circle.fill" : t.s == "in_progress" ? "circle.dotted" : "circle")
@@ -356,20 +363,20 @@ struct DetailView: View {
       }
       if x.isPermission, let d = x.detail {
         VStack(alignment: .leading, spacing: 6) {
-          SectionTitle(t: "Demande d'autorisation")
+          SectionTitle(t: L("Permission request", "Demande d'autorisation"))
           ScrollView { Text(d).font(.system(size: 12, design: .monospaced)).foregroundColor(cream)
             .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }
             .frame(maxHeight: 160).padding(10)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.06)))
           HStack(spacing: 6) {
-            PillButton(title: "Autoriser", key: "⏎", color: sage, filled: true) { s.onDecide(x, "allow"); s.onDetail(nil) }
-            PillButton(title: "Refuser", key: nil, color: rust, filled: false) { s.onDecide(x, "deny"); s.onDetail(nil) }
+            PillButton(title: L("Allow", "Autoriser"), key: "⏎", color: sage, filled: true) { s.onDecide(x, "allow"); s.onDetail(nil) }
+            PillButton(title: L("Deny", "Refuser"), key: nil, color: rust, filled: false) { s.onDecide(x, "deny"); s.onDetail(nil) }
           }
         }
       }
       if let th = x.thought, !th.isEmpty {
         VStack(alignment: .leading, spacing: 6) {
-          SectionTitle(t: x.isWorking ? "Réflexion en cours" : "Dernier message")
+          SectionTitle(t: x.isWorking ? L("Current reasoning", "Réflexion en cours") : L("Last message", "Dernier message"))
           ScrollView {
             Text(md(th)).font(.system(size: 12.5)).lineSpacing(3).foregroundColor(cream.opacity(0.9))
               .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
@@ -380,7 +387,7 @@ struct DetailView: View {
       }
       if let files = s.files[x.id], !files.isEmpty {
         VStack(alignment: .leading, spacing: 4) {
-          HStack { SectionTitle(t: "Fichiers modifiés"); Spacer()
+          HStack { SectionTitle(t: L("Changed files", "Fichiers modifiés")); Spacer()
             if let c = x.changes, !c.isEmpty { Text(c).font(.system(size: 10, design: .monospaced)).foregroundColor(muted) } }
           ScrollView {
             VStack(spacing: 2) {
@@ -400,7 +407,7 @@ struct DetailView: View {
                   .padding(.horizontal, 8).padding(.vertical, 4)
                   .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.03)))
                   .contentShape(Rectangle())
-                }.buttonStyle(.plain).help("Ouvrir dans VSCode")
+                }.buttonStyle(.plain).help(L("Open in VS Code", "Ouvrir dans VSCode"))
               }
             }
           }.frame(maxHeight: 150)
@@ -409,7 +416,7 @@ struct DetailView: View {
       if canWrite {
         VStack(alignment: .leading, spacing: 6) {
           HStack {
-            SectionTitle(t: x.canReply ? "Répondre" : "Consigne suivante (envoyée à la fin)")
+            SectionTitle(t: x.canReply ? L("Reply", "Répondre") : L("Next instruction (sent when done)", "Consigne suivante (envoyée à la fin)"))
             Spacer()
             if x.canReply {
               TimelineView(.periodic(from: .now, by: 1)) { _ in
@@ -420,7 +427,7 @@ struct DetailView: View {
           }
           ZStack(alignment: .topLeading) {
             if (s.drafts[draftKey] ?? "").isEmpty {
-              Text(x.canReply ? "Écris ta réponse… (⌘⏎ pour envoyer)" : "Ce que Claude devra faire ensuite… (⌘⏎)")
+              Text(x.canReply ? L("Write your reply… (⌘⏎ to send)", "Écris ta réponse… (⌘⏎ pour envoyer)") : L("What Claude should do next… (⌘⏎)", "Ce que Claude devra faire ensuite… (⌘⏎)"))
                 .font(.system(size: 12.5)).foregroundColor(muted).padding(.horizontal, 5).padding(.vertical, 8)
             }
             TextEditor(text: s.draft(draftKey))
@@ -437,7 +444,7 @@ struct DetailView: View {
               }
             }
             Spacer()
-            PillButton(title: x.canReply ? "Envoyer" : "Programmer", key: "⌘⏎", color: claudeOrange, filled: true) { send() }
+            PillButton(title: x.canReply ? L("Send", "Envoyer") : L("Schedule", "Programmer"), key: "⌘⏎", color: claudeOrange, filled: true) { send() }
           }
         }
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { focused = true } }
@@ -491,16 +498,16 @@ struct IslandView: View {
         }
         if s.dnd { Image(systemName: "moon.fill").font(.system(size: 10)).foregroundColor(muted) }
         Spacer()
-        if !s.alerts.isEmpty { CountChip(n: s.alerts.count, label: "à voir", color: headerColor) }
-        if !s.working.isEmpty { CountChip(n: s.working.count, label: "en cours", color: cream.opacity(0.75)) }
+        if !s.alerts.isEmpty { CountChip(n: s.alerts.count, label: L("to review", "à voir"), color: headerColor) }
+        if !s.working.isEmpty { CountChip(n: s.working.count, label: L("running", "en cours"), color: cream.opacity(0.75)) }
         if !s.alerts.isEmpty && !s.folded {
           Button { withAnimation(spring) { s.folded = true; s.hovering = false } } label: {
             Image(systemName: "chevron.up").font(.system(size: 10, weight: .bold)).foregroundColor(muted)
               .frame(width: 20, height: 20).background(Circle().fill(Color.white.opacity(0.08)))
-          }.buttonStyle(.plain).help("Replier : je regarderai plus tard")
+          }.buttonStyle(.plain).help(L("Fold: I'll look later", "Replier : je regarderai plus tard"))
         }
         if !s.alerts.isEmpty && s.expanded {
-          Text("⌥⌘J répondre · ⌥⌘K aller").font(.system(size: 10, design: .monospaced)).foregroundColor(muted)
+          Text(L("⌥⌘J reply · ⌥⌘K jump", "⌥⌘J répondre · ⌥⌘K aller")).font(.system(size: 10, design: .monospaced)).foregroundColor(muted)
         }
       }
       .frame(height: max(s.notchH, 26))
@@ -631,6 +638,7 @@ final class App: NSObject, NSApplicationDelegate {
   var first = true, bag = Set<AnyCancellable>(), jumpIndex = 0, prevApp: NSRunningApplication?
 
   func applicationDidFinishLaunching(_ n: Notification) {
+    try? (isFR ? "fr" : "en").write(toFile: base + "/lang", atomically: true, encoding: .utf8)
     for d in [dir, decDir, repDir, queDir] { try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true) }
     _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
     store.dnd = UserDefaults.standard.bool(forKey: "dnd")
@@ -644,7 +652,7 @@ final class App: NSObject, NSApplicationDelegate {
       let p = Process(); p.launchPath = "/usr/bin/open"
       p.arguments = ["-a", "Visual Studio Code", (s.cwd as NSString).appendingPathComponent(path)]; try? p.run() }
     if !FileManager.default.fileExists(atPath: quickFile) {
-      try? "Continue\nLance les tests\nFais un commit\n".write(toFile: quickFile, atomically: true, encoding: .utf8) }
+      try? L("Continue\nRun the tests\nCommit\n", "Continue\nLance les tests\nFais un commit\n").write(toFile: quickFile, atomically: true, encoding: .utf8) }
     store.$hovering.dropFirst().sink { [weak self] h in DispatchQueue.main.async { self?.hoverChanged(h) } }.store(in: &bag)
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
       if let self, self.store.detailID != nil {
@@ -672,7 +680,7 @@ final class App: NSObject, NSApplicationDelegate {
     Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }; tick()
     UserDefaults.standard.register(defaults: ["autoUpdate": true])
     let last = UserDefaults.standard.string(forKey: "lastVersion")
-    if let last, last != appVersion { showToast("Mis à jour en v\(appVersion) ✓") }
+    if let last, last != appVersion { showToast(L("Updated to v\(appVersion) ✓", "Mis à jour en v\(appVersion) ✓")) }
     UserDefaults.standard.set(appVersion, forKey: "lastVersion")
     DispatchQueue.main.asyncAfter(deadline: .now() + 20) { self.checkUpdates() }
     // Launch at login by default (once); can be turned off from the menu.
@@ -768,7 +776,7 @@ final class App: NSObject, NSApplicationDelegate {
     guard let d = FileManager.default.contents(atPath: path),
           var j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
     let now = Date().timeIntervalSince1970
-    j["state"] = "idle"; j["activity"] = "Interrompu"; j["ts"] = now; j["since"] = now
+    j["state"] = "idle"; j["activity"] = L("Interrupted", "Interrompu"); j["ts"] = now; j["since"] = now
     j.removeValue(forKey: "requestId"); j.removeValue(forKey: "replyId")
     if let out = try? JSONSerialization.data(withJSONObject: j) { try? out.write(to: URL(fileURLWithPath: path), options: .atomic) }
   }
@@ -951,31 +959,31 @@ final class App: NSObject, NSApplicationDelegate {
     item.button?.title = updateVersion != nil && alerts.isEmpty && working == 0 ? " ⬆︎" : alerts.count > 0 ? " \(alerts.count)" : working > 0 ? " \(working)" : ""
     item.button?.imagePosition = .imageLeading
     let m = NSMenu()
-    if ss.isEmpty { m.addItem(withTitle: "Aucune session Claude Code", action: nil, keyEquivalent: "") }
+    if ss.isEmpty { m.addItem(withTitle: L("No Claude Code sessions", "Aucune session Claude Code"), action: nil, keyEquivalent: "") }
     for s in ss {
       let icon = ["working": "●", "waiting": "✋", "done": "✓", "idle": "⏸"][s.state] ?? "•"
-      let it = NSMenuItem(title: "\(icon)  \(s.project) — \(s.isWorking ? (s.activity ?? "Réfléchit…") : s.state == "waiting" ? "En attente" : s.state == "idle" ? "Interrompu" : "Terminé")",
+      let it = NSMenuItem(title: "\(icon)  \(s.project) — \(s.isWorking ? (s.activity ?? L("Thinking…", "Réfléchit…")) : s.state == "waiting" ? L("Waiting", "En attente") : s.state == "idle" ? L("Interrupted", "Interrompu") : L("Done", "Terminé"))",
                           action: #selector(open(_:)), keyEquivalent: "")
       it.target = self; it.representedObject = s.cwd; it.toolTip = [s.cwd, s.task, s.thought].compactMap { $0 }.joined(separator: "\n"); m.addItem(it)
     }
     m.addItem(.separator())
-    let j = NSMenuItem(title: "Aller à la prochaine session  ⌥⌘K", action: #selector(jump), keyEquivalent: ""); j.target = self; m.addItem(j)
-    let r = NSMenuItem(title: "Répondre depuis la pilule  ⌥⌘J", action: #selector(focusFromMenu), keyEquivalent: ""); r.target = self; m.addItem(r)
-    let d = NSMenuItem(title: "Ne pas déranger", action: #selector(toggleDnd), keyEquivalent: ""); d.target = self
+    let j = NSMenuItem(title: L("Go to next session  ⌥⌘K", "Aller à la prochaine session  ⌥⌘K"), action: #selector(jump), keyEquivalent: ""); j.target = self; m.addItem(j)
+    let r = NSMenuItem(title: L("Reply from the pill  ⌥⌘J", "Répondre depuis la pilule  ⌥⌘J"), action: #selector(focusFromMenu), keyEquivalent: ""); r.target = self; m.addItem(r)
+    let d = NSMenuItem(title: L("Do Not Disturb", "Ne pas déranger"), action: #selector(toggleDnd), keyEquivalent: ""); d.target = self
     d.state = store.dnd ? .on : .off; m.addItem(d)
-    let li = NSMenuItem(title: "Lancer au démarrage", action: #selector(toggleLogin), keyEquivalent: ""); li.target = self
+    let li = NSMenuItem(title: L("Launch at login", "Lancer au démarrage"), action: #selector(toggleLogin), keyEquivalent: ""); li.target = self
     li.state = SMAppService.mainApp.status == .enabled ? .on : .off; m.addItem(li)
-    let qm = NSMenuItem(title: "Modifier les réponses rapides…", action: #selector(editQuick), keyEquivalent: ""); qm.target = self; m.addItem(qm)
-    let c = NSMenuItem(title: "Effacer les sessions terminées", action: #selector(clear), keyEquivalent: ""); c.target = self; m.addItem(c)
+    let qm = NSMenuItem(title: L("Edit quick replies…", "Modifier les réponses rapides…"), action: #selector(editQuick), keyEquivalent: ""); qm.target = self; m.addItem(qm)
+    let c = NSMenuItem(title: L("Clear finished sessions", "Effacer les sessions terminées"), action: #selector(clear), keyEquivalent: ""); c.target = self; m.addItem(c)
     m.addItem(.separator())
     if let v = updateVersion {
-      let u = NSMenuItem(title: "⬆︎ Installer la version \(v)", action: #selector(installUpdate), keyEquivalent: ""); u.target = self; m.addItem(u)
+      let u = NSMenuItem(title: L("⬆︎ Install version \(v)", "⬆︎ Installer la version \(v)"), action: #selector(installUpdate), keyEquivalent: ""); u.target = self; m.addItem(u)
     } else {
-      let u = NSMenuItem(title: "Rechercher les mises à jour (v\(appVersion))", action: #selector(manualCheck), keyEquivalent: ""); u.target = self; m.addItem(u)
+      let u = NSMenuItem(title: L("Check for updates (v\(appVersion))", "Rechercher les mises à jour (v\(appVersion))"), action: #selector(manualCheck), keyEquivalent: ""); u.target = self; m.addItem(u)
     }
-    let au = NSMenuItem(title: "Mises à jour automatiques", action: #selector(toggleAutoUpdate), keyEquivalent: ""); au.target = self
+    let au = NSMenuItem(title: L("Automatic updates", "Mises à jour automatiques"), action: #selector(toggleAutoUpdate), keyEquivalent: ""); au.target = self
     au.state = autoUpdate ? .on : .off; m.addItem(au)
-    m.addItem(withTitle: "Quitter Claude Notifier", action: #selector(NSApp.terminate(_:)), keyEquivalent: "q")
+    m.addItem(withTitle: L("Quit Claude Notifier", "Quitter Claude Notifier"), action: #selector(NSApp.terminate(_:)), keyEquivalent: "q")
     item.menu = m
   }
   @objc func jump() { jumpToNext() }
