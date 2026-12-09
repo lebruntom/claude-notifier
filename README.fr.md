@@ -117,3 +117,7 @@ Claude Code ──hooks──▶ ~/.claude/notifier/hook.sh ──▶ ~/.claude/
 ```
 
 Fichiers : `main.swift` (l'app), `hook.sh` (le hook), `icon.swift` (génère l'icône), `install.sh` / `uninstall.sh`.
+
+## Licence
+
+[MIT](LICENSE) : libre d'utilisation, de modification et de partage.
