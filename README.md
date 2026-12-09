@@ -9,6 +9,8 @@ Keep an eye on all your Claude Code sessions from the top of your screen, and an
 
 <p align="center"><b>English</b> · <a href="README.fr.md">Français</a></p>
 
+<p align="center"><img src="demo/demo.gif" width="800" alt="Demo"></p>
+
 > Unofficial side project, not affiliated with Anthropic.
 
 ---

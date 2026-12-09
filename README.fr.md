@@ -9,6 +9,8 @@ Suis tes sessions Claude Code depuis le haut de l'écran, et réponds-leur sans 
 
 <p align="center"><a href="README.md">English</a> · <b>Français</b></p>
 
+<p align="center"><img src="demo/demo.gif" width="800" alt="Démo"></p>
+
 > Projet personnel et non officiel, sans lien avec Anthropic.
 
 ---
