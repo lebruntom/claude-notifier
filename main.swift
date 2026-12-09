@@ -52,6 +52,7 @@ final class Store: ObservableObject {
   @Published var drafts: [String: String] = [:]
   @Published var pinned = false
   @Published var folded = false
+  @Published var peek = false
   @Published var detailID: String?
   @Published var toast: String?
   @Published var files: [String: [FileChange]] = [:]
@@ -477,7 +478,39 @@ struct CountChip: View {
 let islandShape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 24,
                                          bottomTrailingRadius: 24, topTrailingRadius: 0, style: .continuous)
 
+/// Resting state: tiny and discreet — spark, status dot, counter.
+struct MiniPill: View {
+  @ObservedObject var s: Store
+  var color: Color { s.alerts.first.map { $0.state == "waiting" ? amber : sage } ?? claudeOrange }
+  var count: Int { s.alerts.isEmpty ? s.working.count : s.alerts.count }
+  var h: CGFloat { max(s.notchH, 24) + 4 }
+  var body: some View {
+    let shape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: h / 2,
+                                       bottomTrailingRadius: h / 2, topTrailingRadius: 0, style: .continuous)
+    HStack(spacing: 7) {
+      SparkView(color: color, active: !s.working.isEmpty, size: 13)
+      Circle().fill(color).frame(width: 6, height: 6)
+      Spacer(minLength: 0)
+      if s.dnd { Image(systemName: "moon.fill").font(.system(size: 9)).foregroundColor(muted) }
+      Text("\(count)").font(.system(size: 10, weight: .bold, design: .rounded))
+        .foregroundColor(s.alerts.isEmpty ? cream.opacity(0.85) : .black)
+        .frame(width: 18, height: 18)
+        .background(Circle().fill(s.alerts.isEmpty ? Color.white.opacity(0.12) : color))
+    }
+    .padding(.horizontal, 10).frame(width: s.notchW > 0 ? s.notchW + 110 : 150, height: h)
+    .background(shape.fill(.black)).overlay(shape.stroke(Color.white.opacity(0.08), lineWidth: 1)).clipShape(shape)
+  }
+}
+
 struct IslandView: View {
+  @ObservedObject var s: Store
+  var mini: Bool { !s.hovering && s.detailID == nil && !s.peek && !s.pinned }
+  var body: some View {
+    if mini { MiniPill(s: s).transition(.opacity) } else { FullIsland(s: s).transition(.opacity) }
+  }
+}
+
+struct FullIsland: View {
   @ObservedObject var s: Store
   var alertIDs: Set<String> { Set(s.alerts.map(\.id)) }
   var rows: [Session] {
@@ -500,12 +533,6 @@ struct IslandView: View {
         Spacer()
         if !s.alerts.isEmpty { CountChip(n: s.alerts.count, label: L("to review", "à voir"), color: headerColor) }
         if !s.working.isEmpty { CountChip(n: s.working.count, label: L("running", "en cours"), color: cream.opacity(0.75)) }
-        if !s.alerts.isEmpty && !s.folded {
-          Button { withAnimation(spring) { s.folded = true; s.hovering = false } } label: {
-            Image(systemName: "chevron.up").font(.system(size: 10, weight: .bold)).foregroundColor(muted)
-              .frame(width: 20, height: 20).background(Circle().fill(Color.white.opacity(0.08)))
-          }.buttonStyle(.plain).help(L("Fold: I'll look later", "Replier : je regarderai plus tard"))
-        }
         if !s.alerts.isEmpty && s.expanded {
           Text(L("⌥⌘J reply · ⌥⌘K jump", "⌥⌘J répondre · ⌥⌘K aller")).font(.system(size: 10, design: .monospaced)).foregroundColor(muted)
         }
@@ -745,6 +772,14 @@ final class App: NSObject, NSApplicationDelegate {
   }
   @objc func manualCheck() { checkUpdates() }
   @objc func toggleAutoUpdate() { UserDefaults.standard.set(!autoUpdate, forKey: "autoUpdate"); tick() }
+  var peekWork: DispatchWorkItem?
+  /// Briefly unfold the pill to show a new alert, then go back to the mini pill.
+  func peek() {
+    peekWork?.cancel()
+    withAnimation(spring) { store.peek = true }
+    let w = DispatchWorkItem { [weak self] in withAnimation(spring) { self?.store.peek = false } }
+    peekWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w)
+  }
   func showToast(_ t: String) {
     withAnimation(spring) { store.toast = t }
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { withAnimation(spring) { self.store.toast = nil } }
@@ -920,7 +955,7 @@ final class App: NSObject, NSApplicationDelegate {
         release(a); acked.insert(a.alertKey); continue
       }
       play(a.state == "waiting" ? "Glass" : "Hero")
-      if !store.dnd { store.bump += 1 }
+      if !store.dnd { store.bump += 1; peek() }
     }
     // Dismiss once the user has actually been on the matching VS Code window
     if let t = title {

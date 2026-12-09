@@ -131,7 +131,7 @@ nonisolated(unsafe) var frames: [CGImage] = []
 nonisolated(unsafe) var prev: CGImage?
 
 @MainActor func render(_ f: DemoFrame) -> CGImage {
-  store.sessions = f.sessions; store.alerts = f.alerts; store.hovering = f.hovering
+  store.sessions = f.sessions; store.alerts = f.alerts; store.hovering = f.hovering; store.peek = !f.alerts.isEmpty
   store.drafts = f.draft.isEmpty ? [:] : ["web": f.draft]
   let r = ImageRenderer(content: DemoScene(s: store, f: f)); r.scale = SCALE
   return r.cgImage!
