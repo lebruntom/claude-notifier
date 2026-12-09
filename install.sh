@@ -26,7 +26,7 @@ mkdir -p "$APP_DIR"; rm -rf "$APP"; ditto "$TMP/Claude Notifier.app" "$APP"
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
 
 echo "→ Installation du hook Claude Code"
-mkdir -p "$N"; cp "$APP/Contents/Resources/hook.sh" "$HOOK"; chmod +x "$HOOK"
+mkdir -p "$N"; cp "$APP/Contents/Resources/hook.sh" "$HOOK.new"; chmod +x "$HOOK.new"; mv -f "$HOOK.new" "$HOOK"  # atomic: running hooks keep the old file
 mkdir -p "$(dirname "$SETTINGS")"; [ -s "$SETTINGS" ] || echo '{}' > "$SETTINGS"
 cp "$SETTINGS" "$SETTINGS.bak-claude-notifier"
 jq --arg h "$HOOK" '

@@ -29,6 +29,7 @@ struct Session: Decodable, Identifiable, Equatable {
   var requestId: String?; var detail: String?; var changes: String?
   var replyId: String?; var replyUntil: Double?
   var todoDone: Int?; var todoTotal: Int?; var todos: [Todo]?
+  var transcript: String?
   var project: String { (cwd as NSString).lastPathComponent }
   var alertKey: String { "\(id)|\(state)|\(Int(since ?? ts))|\(requestId ?? "")" }
   var isWorking: Bool { state == "working" }
@@ -45,6 +46,7 @@ final class Store: ObservableObject {
   @Published var pinned = false
   @Published var folded = false
   @Published var detailID: String?
+  @Published var toast: String?
   @Published var files: [String: [FileChange]] = [:]
   var onDetail: (Session?) -> Void = { _ in }
   var onOpenFile: (Session, String) -> Void = { _, _ in }
@@ -59,7 +61,7 @@ final class Store: ObservableObject {
   var onOpen: (Session) -> Void = { _ in }
   var onDecide: (Session, String) -> Void = { _, _ in }
   var working: [Session] { sessions.filter(\.isWorking) }
-  var visible: Bool { !working.isEmpty || !alerts.isEmpty }
+  var visible: Bool { !working.isEmpty || !alerts.isEmpty || toast != nil }
   var expanded: Bool { detailID != nil || hovering || (!dnd && !folded && alerts.count > 1) }
 }
 
@@ -527,7 +529,15 @@ struct RootView: View {
   var breathing: Bool { !s.working.isEmpty || !s.alerts.isEmpty }
   var body: some View {
     VStack(spacing: 0) {
-      if s.visible || s.hovering {
+      if let t = s.toast, s.working.isEmpty && s.alerts.isEmpty {
+        HStack(spacing: 8) {
+          SparkView(color: sage, active: false, size: 14)
+          Text(t).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(cream)
+        }
+        .padding(.horizontal, 18).frame(height: max(s.notchH, 30) + 8)
+        .background(islandShape.fill(.black)).shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+        .transition(.scale(scale: 0.5, anchor: .top).combined(with: .opacity))
+      } else if s.visible || s.hovering {
         IslandView(s: s)
           .background(
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !breathing)) { tl in
@@ -615,7 +625,9 @@ final class App: NSObject, NSApplicationDelegate {
   let store = Store(); var island: Island!
   var acked = Set<String>(), shownAt: [String: Date] = [:], reminded = Set<String>()
   var collapseWork: DispatchWorkItem?
-  var updateVersion: String?
+  var updateVersion: String?, pendingAutoUpdate = false
+  var lastInterruptCheck: [String: Date] = [:]
+  var autoUpdate: Bool { UserDefaults.standard.bool(forKey: "autoUpdate") }
   var first = true, bag = Set<AnyCancellable>(), jumpIndex = 0, prevApp: NSRunningApplication?
 
   func applicationDidFinishLaunching(_ n: Notification) {
@@ -658,11 +670,15 @@ final class App: NSObject, NSApplicationDelegate {
     hotkeyAction = { [weak self] id in DispatchQueue.main.async { id == 1 ? self?.focusPill() : self?.jumpToNext() } }
     registerHotkey()
     Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }; tick()
-    checkUpdates()
+    UserDefaults.standard.register(defaults: ["autoUpdate": true])
+    let last = UserDefaults.standard.string(forKey: "lastVersion")
+    if let last, last != appVersion { showToast("Mis à jour en v\(appVersion) ✓") }
+    UserDefaults.standard.set(appVersion, forKey: "lastVersion")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { self.checkUpdates() }
     // Launch at login by default (once); can be turned off from the menu.
     if !UserDefaults.standard.bool(forKey: "loginItemSet") {
       try? SMAppService.mainApp.register(); UserDefaults.standard.set(true, forKey: "loginItemSet") }
-    Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.checkUpdates() }
+    Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.checkUpdates() }
   }
 
   // Take keyboard focus only while hovering a pending permission, then give it back.
@@ -707,8 +723,10 @@ final class App: NSObject, NSApplicationDelegate {
             let tag = j["tag_name"] as? String else { return }
       let v = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
       DispatchQueue.main.async {
-        self?.updateVersion = v.compare(appVersion, options: .numeric) == .orderedDescending ? v : nil
-        self?.tick()
+        guard let self else { return }
+        self.updateVersion = v.compare(appVersion, options: .numeric) == .orderedDescending ? v : nil
+        if self.updateVersion != nil && self.autoUpdate { self.pendingAutoUpdate = true }
+        self.tick()
       }
     }.resume()
   }
@@ -718,6 +736,50 @@ final class App: NSObject, NSApplicationDelegate {
     try? p.run()
   }
   @objc func manualCheck() { checkUpdates() }
+  @objc func toggleAutoUpdate() { UserDefaults.standard.set(!autoUpdate, forKey: "autoUpdate"); tick() }
+  func showToast(_ t: String) {
+    withAnimation(spring) { store.toast = t }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { withAnimation(spring) { self.store.toast = nil } }
+  }
+  /// Install only when nothing is in progress on the user's side (no alert, no draft, no panel).
+  func maybeAutoUpdate() {
+    guard pendingAutoUpdate, store.alerts.isEmpty, !store.pinned, store.detailID == nil,
+          store.drafts.values.allSatisfy({ $0.isEmpty }), store.queued.isEmpty else { return }
+    pendingAutoUpdate = false
+    installUpdate()
+  }
+
+  // MARK: Interrupted sessions (Claude Code fires no hook on Esc)
+  func wasInterrupted(_ path: String) -> Bool {
+    guard let h = FileHandle(forReadingAtPath: path) else { return false }
+    defer { try? h.close() }
+    let end = (try? h.seekToEnd()) ?? 0
+    try? h.seek(toOffset: end > 32768 ? end - 32768 : 0)
+    guard let d = try? h.readToEnd(), let txt = String(data: d, encoding: .utf8) else { return false }
+    for line in txt.split(separator: "\n").reversed() {
+      let isUser = line.contains("\"type\":\"user\""), isAssistant = line.contains("\"type\":\"assistant\"")
+      guard isUser || isAssistant else { continue }
+      return isUser && line.contains("[Request interrupted by user")
+    }
+    return false
+  }
+  func markIdle(_ x: Session) {
+    let path = "\(dir)/\(x.id).json"
+    guard let d = FileManager.default.contents(atPath: path),
+          var j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
+    let now = Date().timeIntervalSince1970
+    j["state"] = "idle"; j["activity"] = "Interrompu"; j["ts"] = now; j["since"] = now
+    j.removeValue(forKey: "requestId"); j.removeValue(forKey: "replyId")
+    if let out = try? JSONSerialization.data(withJSONObject: j) { try? out.write(to: URL(fileURLWithPath: path), options: .atomic) }
+  }
+  func checkInterrupts(_ ss: [Session]) {
+    let now = Date()
+    for x in ss where (x.isWorking || x.state == "waiting") && now.timeIntervalSince1970 - x.ts > 2 {
+      if let t = lastInterruptCheck[x.id], now.timeIntervalSince(t) < 2 { continue }
+      lastInterruptCheck[x.id] = now
+      if let tp = x.transcript, wasInterrupted(tp) { markIdle(x) }
+    }
+  }
   @objc func toggleLogin() {
     if SMAppService.mainApp.status == .enabled { try? SMAppService.mainApp.unregister() } else { try? SMAppService.mainApp.register() }
     tick()
@@ -839,6 +901,7 @@ final class App: NSObject, NSApplicationDelegate {
   func play(_ name: String) { if !store.dnd { NSSound(named: name)?.play() } }
 
   func tick() {
+    checkInterrupts(load())
     let ss = load(), now = Date(), title = focusedEditorTitle()
     let attention = ss.filter { $0.state == "waiting" || $0.state == "done" }
     if first { attention.forEach { acked.insert($0.alertKey) }; first = false }
@@ -878,7 +941,7 @@ final class App: NSObject, NSApplicationDelegate {
     let qr = ((try? String(contentsOfFile: quickFile, encoding: .utf8)) ?? "").split(separator: "\n")
       .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(4).map { String($0) }
     if store.quickReplies != qr { store.quickReplies = qr }
-    island.layout(); mouseCheck()
+    island.layout(); mouseCheck(); maybeAutoUpdate()
     updateMenu(ss, alerts)
   }
 
@@ -890,8 +953,8 @@ final class App: NSObject, NSApplicationDelegate {
     let m = NSMenu()
     if ss.isEmpty { m.addItem(withTitle: "Aucune session Claude Code", action: nil, keyEquivalent: "") }
     for s in ss {
-      let icon = ["working": "●", "waiting": "✋", "done": "✓"][s.state] ?? "•"
-      let it = NSMenuItem(title: "\(icon)  \(s.project) — \(s.isWorking ? (s.activity ?? "Réfléchit…") : s.state == "waiting" ? "En attente" : "Terminé")",
+      let icon = ["working": "●", "waiting": "✋", "done": "✓", "idle": "⏸"][s.state] ?? "•"
+      let it = NSMenuItem(title: "\(icon)  \(s.project) — \(s.isWorking ? (s.activity ?? "Réfléchit…") : s.state == "waiting" ? "En attente" : s.state == "idle" ? "Interrompu" : "Terminé")",
                           action: #selector(open(_:)), keyEquivalent: "")
       it.target = self; it.representedObject = s.cwd; it.toolTip = [s.cwd, s.task, s.thought].compactMap { $0 }.joined(separator: "\n"); m.addItem(it)
     }
@@ -910,6 +973,8 @@ final class App: NSObject, NSApplicationDelegate {
     } else {
       let u = NSMenuItem(title: "Rechercher les mises à jour (v\(appVersion))", action: #selector(manualCheck), keyEquivalent: ""); u.target = self; m.addItem(u)
     }
+    let au = NSMenuItem(title: "Mises à jour automatiques", action: #selector(toggleAutoUpdate), keyEquivalent: ""); au.target = self
+    au.state = autoUpdate ? .on : .off; m.addItem(au)
     m.addItem(withTitle: "Quitter Claude Notifier", action: #selector(NSApp.terminate(_:)), keyEquivalent: "q")
     item.menu = m
   }

@@ -32,7 +32,7 @@ if [ "$EVT" = Stop ] && [ -n "$CWD" ] && git -C "$CWD" rev-parse --git-dir >/dev
   [ "$U" != 0 ] && CH="${CH}${CH:+ · }${U} nouveau(x)"
 fi
 
-jq -c --argjson old "$OLD" --arg th "$TH" --arg rid "$RID" --arg ch "$CH" --arg rpid "$RPID" --argjson wait $REPLY_WAIT '
+jq -c --argjson old "$OLD" --arg th "$TH" --arg rid "$RID" --arg ch "$CH" --arg rpid "$RPID" --argjson wait $REPLY_WAIT --arg tp "$T" '
 def base: (. // "") | split("/") | last;
 def act: .tool_name as $t | (.tool_input // {}) as $i |
   if   $t=="Edit" or $t=="MultiEdit" then "Modifie \($i.file_path|base)"
@@ -78,6 +78,7 @@ if $s==null then empty else
     elif $e=="PermissionRequest" then .message="Autorisation : \($in|act)" | .requestId=$rid | .detail=($in|detail)
     else (if .requestId then . else .message=($in.message // "Attend ta réponse") end) end
   | if $th != "" then .thought=$th else . end
+  | if $tp != "" then .transcript=$tp else . end
 end end' <<<"$IN" > "$F.tmp" && [ -s "$F.tmp" ] && mv "$F.tmp" "$F"
 rm -f "$F.tmp"
 
