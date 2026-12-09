@@ -56,7 +56,9 @@ L'étoile ✳︎ apparaît dans la barre de menus, et la pilule s'affiche en hau
 
 ## Mise à jour
 
-Rien à faire de ton côté. Quand une nouvelle version sort, une flèche **⬆︎** apparaît à côté de l'étoile dans la barre de menus. Clique l'étoile, puis **Installer la version X** : l'ancienne version est remplacée et l'app redémarre toute seule.
+**Automatique.** L'app vérifie les nouvelles versions toutes les heures. Elle les installe dès que tu n'as rien en cours (aucune alerte ouverte, aucun texte en train d'être tapé), puis redémarre. Une petite pilule « Mis à jour en vX ✓ » le confirme.
+
+Tu peux désactiver ce comportement dans le menu (étoile ✳︎ → *Mises à jour automatiques*) et installer toi-même avec *Installer la version X*.
 
 ## Utilisation
 
