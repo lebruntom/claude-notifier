@@ -479,6 +479,9 @@ struct CountChip: View {
   }
 }
 
+/// One black shape for both states: it grows from the mini pill into the full island.
+func pillShape(_ mini: Bool) -> RoundedRectangle { RoundedRectangle(cornerRadius: mini ? 13 : 22, style: .continuous) }
+
 let islandShape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 24,
                                          bottomTrailingRadius: 24, topTrailingRadius: 0, style: .continuous)
 
@@ -499,16 +502,18 @@ struct MiniPill: View {
         .background(Circle().fill(s.alerts.isEmpty ? Color.white.opacity(0.12) : color))
     }
     .padding(.horizontal, 10).frame(width: 150, height: 26)
-    .background(Capsule().fill(.black)).overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
-    .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
-    .padding(.top, s.miniTop)
   }
 }
 
 struct IslandView: View {
   @ObservedObject var s: Store
   var body: some View {
-    if s.mini { MiniPill(s: s).transition(.opacity) } else { FullIsland(s: s).transition(.opacity) }
+    ZStack(alignment: .top) {
+      if s.mini { MiniPill(s: s).transition(.opacity) } else { FullIsland(s: s).transition(.opacity) }
+    }
+    .background(pillShape(s.mini).fill(.black))
+    .overlay(pillShape(s.mini).stroke(Color.white.opacity(0.10), lineWidth: 1))
+    .clipShape(pillShape(s.mini))
   }
 }
 
@@ -523,7 +528,7 @@ struct FullIsland: View {
   }
   var headerColor: Color { s.alerts.first.map { $0.state == "waiting" ? amber : sage } ?? claudeOrange }
   var detail: Session? { s.detailID.flatMap { id in s.sessions.first { $0.id == id } } }
-  var width: CGFloat { detail != nil ? 720 : s.expanded ? 520 : (rows.isEmpty ? 280 : max(s.notchW + 180, 440)) }
+  var width: CGFloat { detail != nil ? 720 : s.expanded ? 520 : (rows.isEmpty ? 280 : 440) }
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
@@ -539,7 +544,7 @@ struct FullIsland: View {
           Text(L("⌥⌘J reply · ⌥⌘K jump", "⌥⌘J répondre · ⌥⌘K aller")).font(.system(size: 10, design: .monospaced)).foregroundColor(muted)
         }
       }
-      .frame(height: max(s.notchH, 26))
+      .frame(height: 26).padding(.top, 8)
       if let d = detail {
         DetailView(s: s, x: d).transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
       } else {
@@ -551,9 +556,6 @@ struct FullIsland: View {
     }
     .padding(.horizontal, 14).padding(.bottom, rows.isEmpty && detail == nil ? 6 : 12)
     .frame(width: width, alignment: .leading)
-    .background(islandShape.fill(.black))
-    .overlay(islandShape.stroke(Color.white.opacity(0.08), lineWidth: 1))
-    .clipShape(islandShape)
   }
 }
 
@@ -570,20 +572,22 @@ struct RootView: View {
           SparkView(color: sage, active: false, size: 14)
           Text(t).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(cream)
         }
-        .padding(.horizontal, 18).frame(height: max(s.notchH, 30) + 8)
-        .background(islandShape.fill(.black)).shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+        .padding(.horizontal, 16).frame(height: 30)
+        .background(Capsule().fill(.black)).shadow(color: .black.opacity(0.45), radius: 10, y: 4)
+        .padding(.top, s.miniTop)
         .transition(.scale(scale: 0.5, anchor: .top).combined(with: .opacity))
       } else if s.visible || s.hovering {
         IslandView(s: s)
           .background(
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !breathing)) { tl in
               let t = tl.date.timeIntervalSinceReferenceDate
-              islandShape.fill(glowColor).blur(radius: 14)
+              pillShape(s.mini).fill(glowColor).blur(radius: 14)
                 .opacity(breathing ? (0.22 + 0.18 * sin(t * 2.1)) * (s.folded ? 0.35 : 1) : 0)
             }
           )
           .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
           .scaleEffect(bounce, anchor: .top)
+          .padding(.top, s.miniTop)
           .onChange(of: s.bump) { _, _ in
             withAnimation(.spring(response: 0.18, dampingFraction: 0.5)) { bounce = 1.07 }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
@@ -634,9 +638,8 @@ final class Island {
   func hitRect() -> NSRect {
     guard store.visible || store.hovering else { return .zero }
     let size = sizer.sizeThatFits(in: NSSize(width: canvas.width, height: canvas.height)), f = panel.frame
-    // The mini pill floats below the menu bar: the empty strip above it must not catch the mouse.
-    let h = store.mini ? max(0, size.height - store.miniTop) : size.height
-    return NSRect(x: f.midX - size.width / 2, y: f.maxY - size.height, width: size.width, height: h)
+    // The pill floats below the menu bar: the empty strip above it must not catch the mouse.
+    return NSRect(x: f.midX - size.width / 2, y: f.maxY - store.miniTop - size.height, width: size.width, height: size.height)
   }
 }
 

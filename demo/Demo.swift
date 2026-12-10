@@ -64,9 +64,10 @@ struct DemoScene: View {
       if f.showIsland {
         VStack(spacing: 0) {
           IslandView(s: s)
-            .background(islandShape.fill(glowColor).blur(radius: 14).opacity(0.35))
+            .background(pillShape(s.mini).fill(glowColor).blur(radius: 14).opacity(0.35))
             .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
             .scaleEffect(f.bounce, anchor: .top)
+            .padding(.top, s.miniTop)
           Spacer()
         }.frame(width: W, height: H)
       }
@@ -126,7 +127,7 @@ func webDone() -> Session {
 }
 
 nonisolated(unsafe) let store = Store()
-let _quick = { store.quickReplies = ["Continue", "Run the tests", "Commit"] }()
+let _quick = { store.quickReplies = ["Continue", "Run the tests", "Commit"]; store.menuBarH = 28 }()
 nonisolated(unsafe) var frames: [CGImage] = []
 nonisolated(unsafe) var prev: CGImage?
 
@@ -201,7 +202,7 @@ segment(3.5) { t in
 // MARK: output
 let out = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ".")
 if CommandLine.arguments.contains("--stills") {
-  for (i, k) in [60, 150, 275, 420, 540].enumerated() where k < frames.count {
+  for (i, k) in [60, 150, 275].enumerated() where k < frames.count {
     let d = CGImageDestinationCreateWithURL(out.appendingPathComponent("still\(i).png") as CFURL, UTType.png.identifier as CFString, 1, nil)!
     CGImageDestinationAddImage(d, frames[k], nil); CGImageDestinationFinalize(d)
   }
