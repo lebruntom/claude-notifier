@@ -30,7 +30,20 @@ if [ "$EVT" = Stop ] && [ -n "$T" ] && [ -f "$T" ]; then
   LAUNCHED=$( { grep -o '"backgroundTaskId":"[^"]*"' "$T" | cut -d'"' -f4
                 grep 'async_launched' "$T" | jq -r 'select(.type=="user") | .toolUseResult.agentId // empty' 2>/dev/null; } | sort -u )
   DONE=$(grep -o '<task-id>[^<]*</task-id>' "$T" | sed 's/<[^>]*>//g' | sort -u)
-  BG=$(comm -23 <(printf '%s\n' "$LAUNCHED") <(printf '%s\n' "$DONE") | grep -c . || true)
+  NOW=$(date +%s)
+  # Without a notification, only count tasks that are really still alive:
+  # - commands: their .output file is still held open by a process (lost tasks have none);
+  # - async agents (no output file): launched less than 2 h ago.
+  for id in $(comm -23 <(printf '%s\n' "$LAUNCHED") <(printf '%s\n' "$DONE")); do
+    P=$(grep -o "Output is being written to: [^ ]*/$id\.output" "$T" | head -1 | sed 's/.*to: //')
+    if [ -n "$P" ]; then
+      lsof -t -- "$P" >/dev/null 2>&1 && BG=$((BG + 1))
+    else
+      L=$(grep "\"agentId\":\"$id\"" "$T" | grep async_launched | head -1 \
+          | jq -r '.timestamp // empty | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601' 2>/dev/null)
+      [ -n "$L" ] && [ $((NOW - L)) -lt 7200 ] && BG=$((BG + 1))
+    fi
+  done
 fi
 
 # No reply window while background tasks run: a blocked hook would delay their completion notice.
@@ -39,7 +52,8 @@ RPID=""; [ "$EVT" = Stop ] && [ "$BG" -eq 0 ] && RPID=$(uuidgen)
 # End-of-task change summary
 CH=""
 if [ "$EVT" = Stop ] && [ -n "$CWD" ] && git -C "$CWD" rev-parse --git-dir >/dev/null 2>&1; then
-  CH=$(git -C "$CWD" diff --shortstat HEAD 2>/dev/null | sed -e 's/^ *//' -e "s/ files\{0,1\} changed/ $([ "$LG" = fr ] \&\& echo 'fichier(s)' || echo 'file(s)')/" -e 's/ insertions\{0,1\}(+)//' -e 's/ deletions\{0,1\}(-)//' -e 's/, \([0-9]*\)$/, \1/')
+  FW=$([ "$LG" = fr ] && echo 'fichier(s)' || echo 'file(s)')
+  CH=$(git -C "$CWD" diff --shortstat HEAD 2>/dev/null | sed -e 's/^ *//' -e "s/ files\{0,1\} changed/ $FW/" -e 's/ insertions\{0,1\}(+)//' -e 's/ deletions\{0,1\}(-)//' -e 's/, \([0-9]*\)$/, \1/')
   U=$(git -C "$CWD" ls-files --others --exclude-standard 2>/dev/null | wc -l | tr -d ' ')
   [ "$U" != 0 ] && CH="${CH}${CH:+ · }${U} $([ "$LG" = fr ] && echo 'nouveau(x)' || echo new)"
 fi
