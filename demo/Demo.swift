@@ -202,7 +202,7 @@ segment(3.5) { t in
 // MARK: output
 let out = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ".")
 if CommandLine.arguments.contains("--stills") {
-  for (i, k) in [60, 150, 275].enumerated() where k < frames.count {
+  for (i, k) in [60, 150, 275, 420, 540].enumerated() where k < frames.count {
     let d = CGImageDestinationCreateWithURL(out.appendingPathComponent("still\(i).png") as CFURL, UTType.png.identifier as CFString, 1, nil)!
     CGImageDestinationAddImage(d, frames[k], nil); CGImageDestinationFinalize(d)
   }
