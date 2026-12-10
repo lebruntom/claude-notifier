@@ -23,7 +23,18 @@ if [ -n "$T" ] && [ -f "$T" ] && [[ "$EVT" =~ ^(PreToolUse|Stop|PermissionReques
 fi
 
 RID=""; [ "$EVT" = PermissionRequest ] && RID=$(uuidgen)
-RPID=""; [ "$EVT" = Stop ] && RPID=$(uuidgen)
+# Background tasks still running (commands with run_in_background, async agents):
+# launched IDs minus IDs that already got a <task-notification>. Claude will resume by itself.
+BG=0
+if [ "$EVT" = Stop ] && [ -n "$T" ] && [ -f "$T" ]; then
+  LAUNCHED=$( { grep -o '"backgroundTaskId":"[^"]*"' "$T" | cut -d'"' -f4
+                grep 'async_launched' "$T" | jq -r 'select(.type=="user") | .toolUseResult.agentId // empty' 2>/dev/null; } | sort -u )
+  DONE=$(grep -o '<task-id>[^<]*</task-id>' "$T" | sed 's/<[^>]*>//g' | sort -u)
+  BG=$(comm -23 <(printf '%s\n' "$LAUNCHED") <(printf '%s\n' "$DONE") | grep -c . || true)
+fi
+
+# No reply window while background tasks run: a blocked hook would delay their completion notice.
+RPID=""; [ "$EVT" = Stop ] && [ "$BG" -eq 0 ] && RPID=$(uuidgen)
 
 # End-of-task change summary
 CH=""
@@ -33,7 +44,7 @@ if [ "$EVT" = Stop ] && [ -n "$CWD" ] && git -C "$CWD" rev-parse --git-dir >/dev
   [ "$U" != 0 ] && CH="${CH}${CH:+ · }${U} $([ "$LG" = fr ] && echo 'nouveau(x)' || echo new)"
 fi
 
-jq -c --argjson old "$OLD" --arg th "$TH" --arg rid "$RID" --arg ch "$CH" --arg rpid "$RPID" --argjson wait $REPLY_WAIT --arg tp "$T" --arg lg "$LG" '
+jq -c --argjson old "$OLD" --arg th "$TH" --arg rid "$RID" --arg ch "$CH" --arg rpid "$RPID" --argjson wait $REPLY_WAIT --arg tp "$T" --arg lg "$LG" --argjson bg "$BG" '
 def base: (. // "") | split("/") | last;
 def t($en; $fr): if $lg == "fr" then $fr else $en end;
 def act: .tool_name as $t | (.tool_input // {}) as $i |
@@ -55,7 +66,7 @@ def detail: (.tool_input // {}) as $i |
 . as $in | $in.hook_event_name as $e | now as $now |
 if $e=="Notification" and (($in.notification_type // "")=="idle_prompt" or (($in.message // "")|test("waiting for your input"))) then empty else
 (if   $e=="UserPromptSubmit" or $e=="PreToolUse" or $e=="PostToolUse" then "working"
- elif $e=="Stop" then "done"
+ elif $e=="Stop" then (if $bg > 0 then "background" else "done" end)
  elif $e=="Notification" or $e=="PermissionRequest" then "waiting"
  else null end) as $s |
 if $s==null then empty else
@@ -76,6 +87,9 @@ if $s==null then empty else
           | .activity=(if .todoCurrent != "" then .todoCurrent else .activity end)
         else . end
     elif $e=="PostToolUse" then .message=""
+    elif $e=="Stop" and $bg > 0 then
+      .activity=t("Waiting for \($bg) background task\(if $bg > 1 then "s" else "" end)";
+                  "Attend \($bg) tâche\(if $bg > 1 then "s" else "" end) en arrière-plan") | .message=""
     elif $e=="Stop" then .activity=t("Done"; "Terminé") | .message="" | .changes=$ch | .replyId=$rpid | .replyUntil=($now+$wait)
     elif $e=="PermissionRequest" then .message=t("Permission: \($in|act)"; "Autorisation : \($in|act)") | .requestId=$rid | .detail=($in|detail)
     else (if .requestId then . else .message=($in.message // t("Waiting for you"; "Attend ta réponse")) end) end

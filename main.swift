@@ -39,7 +39,9 @@ struct Session: Decodable, Identifiable, Equatable {
   var transcript: String?
   var project: String { (cwd as NSString).lastPathComponent }
   var alertKey: String { "\(id)|\(state)|\(Int(since ?? ts))|\(requestId ?? "")" }
-  var isWorking: Bool { state == "working" }
+  /// Still active: working now, or waiting for its own background tasks (Claude resumes by itself).
+  var isWorking: Bool { state == "working" || state == "background" }
+  var isBackground: Bool { state == "background" }
   var isPermission: Bool { state == "waiting" && requestId != nil }
   var canReply: Bool { state == "done" && replyId != nil && (replyUntil ?? 0) > Date().timeIntervalSince1970 }
 }
@@ -230,7 +232,7 @@ struct RowView: View {
     VStack(alignment: .leading, spacing: compact ? 3 : 6) {
       HStack(spacing: 8) {
         Group {
-          if x.isWorking { SparkView(active: true, size: 14) }
+          if x.isWorking { SparkView(color: x.isBackground ? muted : claudeOrange, active: true, size: 14) }
           else { Image(systemName: x.state == "waiting" ? "hand.raised.fill" : "checkmark.circle.fill")
                    .font(.system(size: 13)).foregroundColor(color) }
         }.frame(width: 16)
@@ -334,7 +336,7 @@ struct DetailView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
       HStack(spacing: 8) {
-        if x.isWorking { SparkView(active: true, size: 16) }
+        if x.isWorking { SparkView(color: x.isBackground ? muted : claudeOrange, active: true, size: 16) }
         else { Image(systemName: x.state == "waiting" ? "hand.raised.fill" : "checkmark.circle.fill").foregroundColor(color) }
         Text(x.project).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundColor(cream)
         Text(x.isWorking ? (x.activity ?? L("Thinking…", "Réfléchit…")) : x.state == "waiting" ? L("Waiting", "En attente") : L("Done", "Terminé"))
@@ -488,7 +490,10 @@ let islandShape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadiu
 /// Resting state: tiny and discreet — spark, status dot, counter.
 struct MiniPill: View {
   @ObservedObject var s: Store
-  var color: Color { s.alerts.first.map { $0.state == "waiting" ? amber : sage } ?? claudeOrange }
+  var color: Color {
+    s.alerts.first.map { $0.state == "waiting" ? amber : sage }
+      ?? (s.working.allSatisfy(\.isBackground) && !s.working.isEmpty ? muted : claudeOrange)
+  }
   var count: Int { s.alerts.isEmpty ? s.working.count : s.alerts.count }
   var body: some View {
     HStack(spacing: 8) {
@@ -825,6 +830,8 @@ final class App: NSObject, NSApplicationDelegate {
   }
   func checkInterrupts(_ ss: [Session]) {
     let now = Date()
+    // A background task lost (e.g. VS Code reloaded) never notifies: give up after 2 h of silence.
+    for x in ss where x.isBackground && now.timeIntervalSince1970 - x.ts > 7200 { markIdle(x) }
     for x in ss where (x.isWorking || x.state == "waiting") && now.timeIntervalSince1970 - x.ts > 2 {
       if let t = lastInterruptCheck[x.id], now.timeIntervalSince(t) < 2 { continue }
       lastInterruptCheck[x.id] = now
@@ -1004,7 +1011,7 @@ final class App: NSObject, NSApplicationDelegate {
     let m = NSMenu()
     if ss.isEmpty { m.addItem(withTitle: L("No Claude Code sessions", "Aucune session Claude Code"), action: nil, keyEquivalent: "") }
     for s in ss {
-      let icon = ["working": "●", "waiting": "✋", "done": "✓", "idle": "⏸"][s.state] ?? "•"
+      let icon = ["working": "●", "waiting": "✋", "done": "✓", "idle": "⏸", "background": "◐"][s.state] ?? "•"
       let it = NSMenuItem(title: "\(icon)  \(s.project) — \(s.isWorking ? (s.activity ?? L("Thinking…", "Réfléchit…")) : s.state == "waiting" ? L("Waiting", "En attente") : s.state == "idle" ? L("Interrupted", "Interrompu") : L("Done", "Terminé"))",
                           action: #selector(open(_:)), keyEquivalent: "")
       it.target = self; it.representedObject = s.cwd; it.toolTip = [s.cwd, s.task, s.thought].compactMap { $0 }.joined(separator: "\n"); m.addItem(it)
