@@ -12,6 +12,10 @@ CWD=$(jq -r '.cwd // empty' <<<"$IN")
 F="$DIR/$SID.json"
 [ "$EVT" = SessionEnd ] && { rm -f "$F"; exit 0; }
 OLD='{}'; [ -f "$F" ] && OLD=$(cat "$F")
+# Self-heal: a corrupted state file must never block the session forever.
+jq -e 'type == "object"' >/dev/null 2>&1 <<<"$OLD" || OLD='{}'
+# Hooks run in parallel (e.g. several agents launched at once): each process uses its own temp file.
+TMP="$F.$$.tmp"
 
 # Latest thinking / text from the transcript
 TH=""
@@ -109,13 +113,13 @@ if $s==null then empty else
     else (if .requestId then . else .message=($in.message // t("Waiting for you"; "Attend ta réponse")) end) end
   | if $th != "" then .thought=$th else . end
   | if $tp != "" then .transcript=$tp else . end
-end end' <<<"$IN" > "$F.tmp" && [ -s "$F.tmp" ] && mv "$F.tmp" "$F"
-rm -f "$F.tmp"
+end end' <<<"$IN" > "$TMP" && [ -s "$TMP" ] && mv "$TMP" "$F"
+rm -f "$TMP"
 
 # Reply from the island at end of task: block the stop and feed the text as next instruction
 reply() {
   jq --arg t "$1" --arg lg "$LG" '.state="working" | .activity=(if $lg == "fr" then "Réfléchit…" else "Thinking…" end) | .started=now | .since=now
-     | .ts=now | .tools=0 | .thought="" | .changes="" | del(.replyId, .replyUntil)' "$F" > "$F.tmp" && mv "$F.tmp" "$F"
+     | .ts=now | .tools=0 | .thought="" | .changes="" | del(.replyId, .replyUntil)' "$F" > "$TMP" && mv "$TMP" "$F"
   jq -nc --arg r "$1" --arg lg "$LG" '{decision:"block", reason:((if $lg == "fr"
      then "[Claude Notifier] Réponse de l'\''utilisateur, tapée par lui dans la pilule Claude Notifier sur son Mac : "
      else "[Claude Notifier] User reply, typed by the user in the Claude Notifier pill on their Mac: " end) + $r)}'
@@ -134,7 +138,7 @@ if [ -n "$RPID" ]; then
     [ "$(jq -r '.replyId // empty' "$F" 2>/dev/null)" != "$RPID" ] && exit 0
     sleep 0.3
   done
-  jq 'del(.replyId, .replyUntil)' "$F" > "$F.tmp" && mv "$F.tmp" "$F"
+  jq 'del(.replyId, .replyUntil)' "$F" > "$TMP" && mv "$TMP" "$F"
   exit 0
 fi
 
