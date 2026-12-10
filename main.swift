@@ -480,7 +480,7 @@ struct CountChip: View {
 }
 
 /// One black shape for both states: it grows from the mini pill into the full island.
-func pillShape(_ mini: Bool) -> RoundedRectangle { RoundedRectangle(cornerRadius: mini ? 13 : 22, style: .continuous) }
+func pillShape(_ mini: Bool) -> RoundedRectangle { RoundedRectangle(cornerRadius: mini ? 15 : 22, style: .continuous) }
 
 let islandShape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 24,
                                          bottomTrailingRadius: 24, topTrailingRadius: 0, style: .continuous)
@@ -491,17 +491,17 @@ struct MiniPill: View {
   var color: Color { s.alerts.first.map { $0.state == "waiting" ? amber : sage } ?? claudeOrange }
   var count: Int { s.alerts.isEmpty ? s.working.count : s.alerts.count }
   var body: some View {
-    HStack(spacing: 7) {
-      SparkView(color: color, active: !s.working.isEmpty, size: 13)
-      Circle().fill(color).frame(width: 6, height: 6)
+    HStack(spacing: 8) {
+      SparkView(color: color, active: !s.working.isEmpty, size: 15)
+      Circle().fill(color).frame(width: 7, height: 7)
       Spacer(minLength: 0)
       if s.dnd { Image(systemName: "moon.fill").font(.system(size: 9)).foregroundColor(muted) }
-      Text("\(count)").font(.system(size: 10, weight: .bold, design: .rounded))
+      Text("\(count)").font(.system(size: 11, weight: .bold, design: .rounded))
         .foregroundColor(s.alerts.isEmpty ? cream.opacity(0.85) : .black)
-        .frame(width: 18, height: 18)
+        .frame(width: 20, height: 20)
         .background(Circle().fill(s.alerts.isEmpty ? Color.white.opacity(0.12) : color))
     }
-    .padding(.horizontal, 10).frame(width: 150, height: 26)
+    .padding(.horizontal, 11).frame(width: 170, height: 30)
   }
 }
 
