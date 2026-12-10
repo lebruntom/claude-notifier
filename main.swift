@@ -65,7 +65,11 @@ final class Store: ObservableObject {
   var onReply: (Session, String) -> Void = { _, _ in }
   var onQueue: (Session, String?) -> Void = { _, _ in }
   func draft(_ id: String) -> Binding<String> { Binding(get: { self.drafts[id] ?? "" }, set: { self.drafts[id] = $0 }) }
-  var notchH: CGFloat = 0, notchW: CGFloat = 0
+  var notchH: CGFloat = 0, notchW: CGFloat = 0, menuBarH: CGFloat = 0
+  /// Resting state: the floating mini pill.
+  var mini: Bool { !hovering && detailID == nil && !peek && !pinned }
+  /// Space between the top of the screen and the floating mini pill (below the menu bar).
+  var miniTop: CGFloat { menuBarH + 6 }
   var onOpen: (Session) -> Void = { _ in }
   var onDecide: (Session, String) -> Void = { _, _ in }
   var working: [Session] { sessions.filter(\.isWorking) }
@@ -483,10 +487,7 @@ struct MiniPill: View {
   @ObservedObject var s: Store
   var color: Color { s.alerts.first.map { $0.state == "waiting" ? amber : sage } ?? claudeOrange }
   var count: Int { s.alerts.isEmpty ? s.working.count : s.alerts.count }
-  var h: CGFloat { max(s.notchH, 24) + 4 }
   var body: some View {
-    let shape = UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: h / 2,
-                                       bottomTrailingRadius: h / 2, topTrailingRadius: 0, style: .continuous)
     HStack(spacing: 7) {
       SparkView(color: color, active: !s.working.isEmpty, size: 13)
       Circle().fill(color).frame(width: 6, height: 6)
@@ -497,16 +498,17 @@ struct MiniPill: View {
         .frame(width: 18, height: 18)
         .background(Circle().fill(s.alerts.isEmpty ? Color.white.opacity(0.12) : color))
     }
-    .padding(.horizontal, 10).frame(width: s.notchW > 0 ? s.notchW + 110 : 150, height: h)
-    .background(shape.fill(.black)).overlay(shape.stroke(Color.white.opacity(0.08), lineWidth: 1)).clipShape(shape)
+    .padding(.horizontal, 10).frame(width: 150, height: 26)
+    .background(Capsule().fill(.black)).overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
+    .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+    .padding(.top, s.miniTop)
   }
 }
 
 struct IslandView: View {
   @ObservedObject var s: Store
-  var mini: Bool { !s.hovering && s.detailID == nil && !s.peek && !s.pinned }
   var body: some View {
-    if mini { MiniPill(s: s).transition(.opacity) } else { FullIsland(s: s).transition(.opacity) }
+    if s.mini { MiniPill(s: s).transition(.opacity) } else { FullIsland(s: s).transition(.opacity) }
   }
 }
 
@@ -618,6 +620,7 @@ final class Island {
     sizer = NSHostingController(rootView: IslandView(s: store))
     panel.contentView = host
     let sc = screen; store.notchH = sc.safeAreaInsets.top
+    store.menuBarH = max(0, sc.frame.maxY - sc.visibleFrame.maxY)
     if let l = sc.auxiliaryTopLeftArea, let r = sc.auxiliaryTopRightArea { store.notchW = sc.frame.width - l.width - r.width }
     layout()
   }
@@ -631,7 +634,9 @@ final class Island {
   func hitRect() -> NSRect {
     guard store.visible || store.hovering else { return .zero }
     let size = sizer.sizeThatFits(in: NSSize(width: canvas.width, height: canvas.height)), f = panel.frame
-    return NSRect(x: f.midX - size.width / 2, y: f.maxY - size.height, width: size.width, height: size.height)
+    // The mini pill floats below the menu bar: the empty strip above it must not catch the mouse.
+    let h = store.mini ? max(0, size.height - store.miniTop) : size.height
+    return NSRect(x: f.midX - size.width / 2, y: f.maxY - size.height, width: size.width, height: h)
   }
 }
 
