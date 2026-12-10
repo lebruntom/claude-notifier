@@ -53,7 +53,7 @@ RPID=""; [ "$EVT" = Stop ] && [ "$BG" -eq 0 ] && RPID=$(uuidgen)
 CH=""
 if [ "$EVT" = Stop ] && [ -n "$CWD" ] && git -C "$CWD" rev-parse --git-dir >/dev/null 2>&1; then
   FW=$([ "$LG" = fr ] && echo 'fichier(s)' || echo 'file(s)')
-  CH=$(git -C "$CWD" diff --shortstat HEAD 2>/dev/null | sed -e 's/^ *//' -e "s/ files\{0,1\} changed/ $FW/" -e 's/ insertions\{0,1\}(+)//' -e 's/ deletions\{0,1\}(-)//' -e 's/, \([0-9]*\)$/, \1/')
+  CH=$(git -C "$CWD" diff --shortstat HEAD 2>/dev/null | sed -e 's/^ *//' -e "s/ files\{0,1\} changed/ $FW/" -e 's/ \([0-9]*\) insertions\{0,1\}(+)/ +\1/' -e 's/ \([0-9]*\) deletions\{0,1\}(-)/ −\1/')
   U=$(git -C "$CWD" ls-files --others --exclude-standard 2>/dev/null | wc -l | tr -d ' ')
   [ "$U" != 0 ] && CH="${CH}${CH:+ · }${U} $([ "$LG" = fr ] && echo 'nouveau(x)' || echo new)"
 fi
